@@ -1,0 +1,285 @@
+<script type="text/javascript">
+        var gk_isXlsx = false;
+        var gk_xlsxFileLookup = {};
+        var gk_fileData = {};
+        function filledCell(cell) {
+          return cell !== '' && cell != null;
+        }
+        function loadFileData(filename) {
+        if (gk_isXlsx && gk_xlsxFileLookup[filename]) {
+            try {
+                var workbook = XLSX.read(gk_fileData[filename], { type: 'base64' });
+                var firstSheetName = workbook.SheetNames[0];
+                var worksheet = workbook.Sheets[firstSheetName];
+
+                // Convert sheet to JSON to filter blank rows
+                var jsonData = XLSX.utils.sheet_to_json(worksheet, { header: 1, blankrows: false, defval: '' });
+                // Filter out blank rows (rows where all cells are empty, null, or undefined)
+                var filteredData = jsonData.filter(row => row.some(filledCell));
+
+                // Heuristic to find the header row by ignoring rows with fewer filled cells than the next row
+                var headerRowIndex = filteredData.findIndex((row, index) =>
+                  row.filter(filledCell).length >= filteredData[index + 1]?.filter(filledCell).length
+                );
+                // Fallback
+                if (headerRowIndex === -1 || headerRowIndex > 25) {
+                  headerRowIndex = 0;
+                }
+
+                // Convert filtered JSON back to CSV
+                var csv = XLSX.utils.aoa_to_sheet(filteredData.slice(headerRowIndex)); // Create a new sheet from filtered array of arrays
+                csv = XLSX.utils.sheet_to_csv(csv, { header: 1 });
+                return csv;
+            } catch (e) {
+                console.error(e);
+                return "";
+            }
+        }
+        return gk_fileData[filename] || "";
+        }
+        </script><!DOCTYPE html>
+<html lang="pt">
+<head>
+  <meta charset="UTF-8">
+  <title>WTA - Weber Tech Academy</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <style>
+    body {
+      margin: 0;
+      font-family: 'Segoe UI', sans-serif;
+      background: #0d0d1f;
+      color: #e0e0ff;
+    }
+    .container {
+      max-width: 800px;
+      margin: 50px auto;
+      background: #1a1a2e;
+      padding: 30px;
+      border-radius: 12px;
+      box-shadow: 0 0 20px rgba(0,255,255,0.2);
+      transition: all 0.5s ease;
+    }
+    h1 {
+      text-align: center;
+      color: #00f7ff;
+      margin-bottom: 30px;
+    }
+    .question {
+      opacity: 0;
+      transform: translateY(20px);
+      transition: all 0.5s ease;
+      display: none;
+    }
+    .question.active {
+      display: block;
+      opacity: 1;
+      transform: translateY(0);
+    }
+    h2 {
+      margin-bottom: 20px;
+      color: #00f7ff;
+    }
+    label {
+      display: block;
+      margin: 12px 0;
+      background: #2a2a40;
+      padding: 10px;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: background 0.3s;
+    }
+    label:hover {
+      background: #3a3a60;
+    }
+    input[type="radio"] {
+      margin-right: 10px;
+    }
+    button {
+      background: #00f7ff;
+      color: #0d0d1f;
+      border: none;
+      padding: 12px 25px;
+      font-size: 16px;
+      border-radius: 5px;
+      cursor: pointer;
+      margin-top: 20px;
+      transition: background 0.3s;
+    }
+    button:hover {
+      background: #00c0c0;
+    }
+    #resultModal {
+      position: fixed;
+      top: 0; left: 0;
+      width: 100%; height: 100%;
+      background: rgba(0,0,0,0.8);
+      display: none;
+      justify-content: center;
+      align-items: center;
+      animation: fadeIn 0.6s ease;
+    }
+    .modal-content {
+      background: #1a1a2e;
+      padding: 40px;
+      border-radius: 10px;
+      text-align: center;
+      max-width: 600px;
+      box-shadow: 0 0 30px rgba(0,255,255,0.3);
+      color: #e0e0ff;
+    }
+    .modal-content h2 {
+      margin-bottom: 20px;
+      color: #00f7ff;
+    }
+    .error-list {
+      text-align: left;
+      margin-top: 20px;
+    }
+    @keyframes fadeIn {
+      from {opacity: 0;}
+      to {opacity: 1;}
+    }
+    #nameInput {
+      width: 100%;
+      padding: 10px;
+      font-size: 16px;
+      margin-bottom: 20px;
+      border-radius: 5px;
+      border: none;
+    }
+  </style>
+</head>
+<body>
+  <div class="container" id="startScreen">
+    <h1>Primeira Prova Teórica - Fundamentos Web</h1>
+    <input type="text" id="nameInput" placeholder="Digite seu nome para começar">
+    <button onclick="startQuiz()">Iniciar Prova</button>
+  </div>
+
+  <div class="container" id="quizContainer" style="display:none;">
+    <form id="quizForm"></form>
+    <button id="nextBtn">Próximo</button>
+  </div>
+
+  <div id="resultModal">
+    <div class="modal-content">
+      <h2>Relatório de Desempenho</h2>
+      <p id="scoreText"></p>
+      <div class="error-list" id="errorList"></div>
+      <button onclick="closeModal()">Fechar</button>
+    </div>
+  </div>
+
+  <script>
+    const perguntas = [
+      { pergunta: "Qual é a diferença entre Internet e Web?", opcoes: ["São sinônimos", "Internet é a infraestrutura, Web é o serviço", "Web é física, Internet é virtual"], correta: 1 },
+      { pergunta: "Qual navegador usa o motor Gecko?", opcoes: ["Chrome", "Firefox", "Safari"], correta: 1 },
+      { pergunta: "O que acontece ao digitar uma URL?", opcoes: ["Navegador fecha", "Requisição HTTP é enviada", "Servidor envia requisição"], correta: 1 },
+      { pergunta: "Qual método HTTP envia dados?", opcoes: ["GET", "POST", "DELETE"], correta: 1 },
+      { pergunta: "HTTPS é mais seguro porque...", opcoes: ["É mais rápido", "Usa criptografia", "É mais leve"], correta: 1 },
+      { pergunta: "Código 404 significa...", opcoes: ["Página encontrada", "Erro interno", "Página não encontrada"], correta: 2 },
+      { pergunta: "Servidor conhecido por alto desempenho?", opcoes: ["Apache", "Nginx", "IIS"], correta: 1 },
+      { pergunta: "Quem envia a requisição na web?", opcoes: ["Servidor", "Cliente", "Firewall"], correta: 1 },
+      { pergunta: "Linguagem que define estrutura da página?", opcoes: ["CSS", "JavaScript", "HTML"], correta: 2 },
+      { pergunta: "Importância dos padrões web?", opcoes: ["Site mais bonito", "Compatibilidade entre navegadores", "Velocidade"], correta: 1 },
+      { pergunta: "Qual linguagem controla o estilo da página?", opcoes: ["HTML", "CSS", "JavaScript"], correta: 1 },
+      { pergunta: "JavaScript serve para...", opcoes: ["Estilizar", "Estruturar", "Interatividade"], correta: 2 },
+      { pergunta: "O que é um servidor web?", opcoes: ["Um navegador", "Um computador que serve conteúdo", "Um protocolo"], correta: 1 },
+      { pergunta: "Exemplo de servidor local?", opcoes: ["Apache", "Google", "Firefox"], correta: 0 },
+      { pergunta: "Qual protocolo é usado para comunicação web?", opcoes: ["FTP", "SMTP", "HTTP"], correta: 2 },
+      { pergunta: "O que é uma requisição GET?", opcoes: ["Envia dados", "Solicita dados", "Apaga dados"], correta: 1 },
+      { pergunta: "Qual código indica sucesso?", opcoes: ["200", "404", "500"], correta: 0 },
+      { pergunta: "WebKit é usado por qual navegador?", opcoes: ["Firefox", "Safari", "Edge"], correta: 1 },
+      { pergunta: "Qual linguagem é usada para banco de dados web?", opcoes: ["PHP", "MySQL", "CSS"], correta: 1 },
+      { pergunta: "Qual ferramenta pode interceptar tráfego HTTPS?", opcoes: ["Bettercap", "Apache", "HTML"], correta: 0 }
+    ];
+
+    let current = 0;
+    let score = 0;
+    let nome = "";
+    let userAnswers = [];
+    const quizForm = document.getElementById("quizForm");
+    const nextBtn = document.getElementById("nextBtn");
+    const resultModal = document.getElementById("resultModal");
+
+    function startQuiz() {
+      nome = document.getElementById("nameInput").value.trim();
+      if (!nome) {
+        alert("Digite seu nome para começar.");
+        return;
+      }
+      document.getElementById("startScreen").style.display = "none";
+      document.getElementById("quizContainer").style.display = "block";
+      renderQuestion(current);
+    }
+
+    function renderQuestion(index) {
+      quizForm.innerHTML = "";
+      const q = perguntas[index];
+      const div = document.createElement("div");
+      div.className = "question active";
+      div.innerHTML = `<h2>${index + 1}. ${q.pergunta}</h2>`;
+      q.opcoes.forEach((opcao, i) => {
+        div.innerHTML += `
+          <label>
+            <input type="radio" name="q${index}" value="${i}" ${userAnswers[index] === i ? "checked" : ""}>
+            ${opcao}
+          </label>
+        `;
+      });
+      quizForm.appendChild(div);
+      nextBtn.textContent = index === perguntas.length - 1 ? "Finalizar" : "Próximo";
+    }
+
+    function checkAnswer(index) {
+      const selected = document.querySelector(`input[name="q${index}"]:checked`);
+      if (!selected) return false;
+      const answer = parseInt(selected.value);
+      userAnswers[index] = answer;
+      return answer === perguntas[index].correta;
+    }
+
+    function showResults() {
+      score = 0;
+      let errors = "";
+      perguntas.forEach((q, i) => {
+        if (userAnswers[i] === q.correta) {
+          score++;
+        } else {
+          errors += `<p><strong>Pergunta ${i + 1}:</strong> ${q.pergunta}<br>
+                     Sua resposta: ${userAnswers[i] !== undefined ? q.opcoes[userAnswers[i]] : "Não respondida"}<br>
+                     Resposta correta: ${q.opcoes[q.correta]}</p>`;
+        }
+      });
+      const percentage = ((score / perguntas.length) * 100).toFixed(2);
+      document.getElementById("scoreText").innerHTML = `${nome}, você acertou ${score} de ${perguntas.length} perguntas (${percentage}%)`;
+      document.getElementById("errorList").innerHTML = errors || "<p>Parabéns! Você acertou todas as perguntas!</p>";
+      resultModal.style.display = "flex";
+    }
+
+    function closeModal() {
+      resultModal.style.display = "none";
+      document.getElementById("quizContainer").style.display = "none";
+      document.getElementById("startScreen").style.display = "block";
+      current = 0;
+      score = 0;
+      userAnswers = [];
+      document.getElementById("nameInput").value = "";
+      renderQuestion(current);
+    }
+
+    nextBtn.addEventListener("click", () => {
+      if (!checkAnswer(current) && userAnswers[current] === undefined) {
+        alert("Por favor, selecione uma resposta antes de prosseguir.");
+        return;
+      }
+      if (current < perguntas.length - 1) {
+        current++;
+        renderQuestion(current);
+      } else {
+        showResults();
+      }
+    });
+  </script>
+</body>
+</html>
